@@ -12,7 +12,24 @@ interface RouteMapProps {
 
 export default function RouteMap({ buses, stationsNS, stationsSN }: RouteMapProps) {
   const mapWidth = 900; // Ancho virtual del SVG
-  const trackHeight = 120; // Altura de separación entre pistas
+
+  // Formatea el nombre de la estación a mayúsculas y lo divide en 2 filas si es largo
+  const formatStationName = (name: string): string[] => {
+    const upper = name.toUpperCase();
+    if (upper === 'CANAVAL Y MOREYRA') return ['CANAVAL Y', 'MOREYRA'];
+    if (upper === 'ESTACIÓN CENTRAL') return ['ESTACIÓN', 'CENTRAL'];
+    if (upper === 'ESTADIO NACIONAL') return ['ESTADIO', 'NACIONAL'];
+    if (upper === 'JAVIER PRADO') return ['JAVIER', 'PRADO'];
+    if (upper === '28 DE JULIO') return ['28 DE', 'JULIO'];
+    if (upper === 'TERMINAL MATELLINI') return ['TERMINAL', 'MATELLINI'];
+
+    const words = upper.split(' ');
+    if (words.length > 1 && upper.length > 10) {
+      const mid = Math.ceil(words.length / 2);
+      return [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
+    }
+    return [upper];
+  };
 
   // Convertir kilometraje a posición X en el mapa (0% a 100% de mapWidth)
   const getXCoordinate = (position: number, direction: 'NORTH_TO_SOUTH' | 'SOUTH_TO_NORTH') => {
@@ -54,15 +71,15 @@ export default function RouteMap({ buses, stationsNS, stationsSN }: RouteMapProp
           </defs>
 
           {/* ================= PISTA NORTE A SUR ================= */}
-          <text x="50" y="30" className="text-xs font-bold fill-slate-400 dark:fill-slate-500 tracking-wider">
-            SENTIDO NORTE A SUR (HACIA MATellini)
+          <text x="50" y="20" className="text-xs font-bold fill-slate-400 dark:fill-slate-500 tracking-wider">
+            SENTIDO NORTE A SUR (HACIA TERMINAL MATELLINI)
           </text>
           {/* Línea de pista */}
           <line
             x1="50"
-            y1="80"
+            y1="105"
             x2={mapWidth - 50}
-            y2="80"
+            y2="105"
             stroke="url(#track-gradient)"
             strokeWidth="8"
             strokeLinecap="round"
@@ -70,9 +87,9 @@ export default function RouteMap({ buses, stationsNS, stationsSN }: RouteMapProp
           {/* Línea punteada de guía */}
           <line
             x1="50"
-            y1="80"
+            y1="105"
             x2={mapWidth - 50}
-            y2="80"
+            y2="105"
             stroke="#94a3b8"
             strokeWidth="1"
             strokeDasharray="5,5"
@@ -85,22 +102,25 @@ export default function RouteMap({ buses, stationsNS, stationsSN }: RouteMapProp
             const totalQueue = station.regularQueue.length + station.priorityQueue.length;
             const isCongested = totalQueue > 15;
             
+            const lines = formatStationName(station.name);
+            const startY = lines.length > 1 ? 36 : 42;
+            
             return (
               <g key={station.id} className="cursor-pointer group">
                 {/* Poste de la estación */}
-                <line x1={x} y1="80" x2={x} y2="55" stroke={isCongested ? '#f97316' : '#64748b'} strokeWidth="2" />
+                <line x1={x} y1="105" x2={x} y2="82" stroke={isCongested ? '#f97316' : '#64748b'} strokeWidth="2" />
                 
                 {/* Globo/Nodo de la estación */}
                 <circle
                   cx={x}
-                  cy="55"
+                  cy="82"
                   r={isCongested ? '8' : '6'}
                   fill={isCongested ? '#ef4444' : '#3b82f6'}
                   className={`${isCongested ? 'animate-pulse' : ''} transition-all duration-300`}
                 />
 
                 {/* Semáforo de Andén (Representación Visual del Semaphore) */}
-                <g transform={`translate(${x - 12}, 30)`}>
+                <g transform={`translate(${x - 12}, 57)`}>
                   {/* Fondo */}
                   <rect width="24" height="10" rx="4" fill="#0f172a" className="opacity-90" />
                   {/* LED de andenes ocupados/disponibles (2 andenes) */}
@@ -108,20 +128,24 @@ export default function RouteMap({ buses, stationsNS, stationsSN }: RouteMapProp
                   <circle cx="17" cy="5" r="3.5" fill={station.availablePlatforms >= 2 ? '#10b981' : '#ef4444'} />
                 </g>
 
-                {/* Nombre de la estación (Alternado para evitar superposiciones) */}
+                {/* Nombre de la estación en Mayúsculas y Multilínea */}
                 <text
                   x={x}
-                  y="12"
+                  y={startY}
                   textAnchor="middle"
-                  className="text-[10px] font-bold fill-slate-700 dark:fill-slate-300"
+                  className="text-[9px] font-extrabold fill-slate-700 dark:fill-slate-300 leading-none"
                 >
-                  {station.name}
+                  {lines.map((line, idx) => (
+                    <tspan x={x} dy={idx === 0 ? 0 : 10} key={idx}>
+                      {line}
+                    </tspan>
+                  ))}
                 </text>
 
                 {/* Información de Cola de Pasajeros */}
                 <rect
                   x={x - 22}
-                  y="92"
+                  y="117"
                   width="44"
                   height="18"
                   rx="4"
@@ -130,7 +154,7 @@ export default function RouteMap({ buses, stationsNS, stationsSN }: RouteMapProp
                 />
                 <text
                   x={x}
-                  y="104"
+                  y="129"
                   textAnchor="middle"
                   className={`text-[9px] font-extrabold ${
                     isCongested ? 'fill-red-600 dark:fill-red-400' : 'fill-slate-600 dark:fill-slate-400'
@@ -141,7 +165,7 @@ export default function RouteMap({ buses, stationsNS, stationsSN }: RouteMapProp
 
                 {/* Tooltip Hover */}
                 <title>
-                  {station.name}&#10;
+                  {station.name.toUpperCase()}&#10;
                   Andenes Disponibles: {station.availablePlatforms} de {station.totalPlatforms}&#10;
                   Fila Preferencial: {station.priorityQueue.length} pasajeros&#10;
                   Fila Regular: {station.regularQueue.length} pasajeros&#10;
@@ -153,15 +177,15 @@ export default function RouteMap({ buses, stationsNS, stationsSN }: RouteMapProp
 
 
           {/* ================= PISTA SUR A NORTE ================= */}
-          <text x="50" y="190" className="text-xs font-bold fill-slate-400 dark:fill-slate-500 tracking-wider">
+          <text x="50" y="180" className="text-xs font-bold fill-slate-400 dark:fill-slate-500 tracking-wider">
             SENTIDO SUR A NORTE (HACIA ESTACIÓN CENTRAL)
           </text>
           {/* Línea de pista */}
           <line
             x1="50"
-            y1="240"
+            y1="265"
             x2={mapWidth - 50}
-            y2="240"
+            y2="265"
             stroke="url(#track-gradient)"
             strokeWidth="8"
             strokeLinecap="round"
@@ -169,9 +193,9 @@ export default function RouteMap({ buses, stationsNS, stationsSN }: RouteMapProp
           {/* Guía */}
           <line
             x1="50"
-            y1="240"
+            y1="265"
             x2={mapWidth - 50}
-            y2="240"
+            y2="265"
             stroke="#94a3b8"
             strokeWidth="1"
             strokeDasharray="5,5"
@@ -184,41 +208,48 @@ export default function RouteMap({ buses, stationsNS, stationsSN }: RouteMapProp
             const totalQueue = station.regularQueue.length + station.priorityQueue.length;
             const isCongested = totalQueue > 15;
 
+            const lines = formatStationName(station.name);
+            const startY = lines.length > 1 ? 196 : 202;
+
             return (
               <g key={station.id} className="cursor-pointer group">
                 {/* Poste de la estación */}
-                <line x1={x} y1="240" x2={x} y2="215" stroke={isCongested ? '#f97316' : '#64748b'} strokeWidth="2" />
+                <line x1={x} y1="265" x2={x} y2="242" stroke={isCongested ? '#f97316' : '#64748b'} strokeWidth="2" />
                 
                 {/* Nodo de la estación */}
                 <circle
                   cx={x}
-                  cy="215"
+                  cy="242"
                   r={isCongested ? '8' : '6'}
                   fill={isCongested ? '#ef4444' : '#a855f7'}
                   className={`${isCongested ? 'animate-pulse' : ''} transition-all duration-300`}
                 />
 
                 {/* Semáforo de Andén */}
-                <g transform={`translate(${x - 12}, 188)`}>
+                <g transform={`translate(${x - 12}, 217)`}>
                   <rect width="24" height="10" rx="4" fill="#0f172a" className="opacity-90" />
                   <circle cx="7" cy="5" r="3.5" fill={station.availablePlatforms >= 1 ? '#10b981' : '#ef4444'} />
                   <circle cx="17" cy="5" r="3.5" fill={station.availablePlatforms >= 2 ? '#10b981' : '#ef4444'} />
                 </g>
 
-                {/* Nombre */}
+                {/* Nombre de la estación en Mayúsculas y Multilínea */}
                 <text
                   x={x}
-                  y="172"
+                  y={startY}
                   textAnchor="middle"
-                  className="text-[10px] font-bold fill-slate-700 dark:fill-slate-300"
+                  className="text-[9px] font-extrabold fill-slate-700 dark:fill-slate-300 leading-none"
                 >
-                  {station.name}
+                  {lines.map((line, idx) => (
+                    <tspan x={x} dy={idx === 0 ? 0 : 10} key={idx}>
+                      {line}
+                    </tspan>
+                  ))}
                 </text>
 
                 {/* Información de Cola de Pasajeros */}
                 <rect
                   x={x - 22}
-                  y="252"
+                  y="277"
                   width="44"
                   height="18"
                   rx="4"
@@ -227,7 +258,7 @@ export default function RouteMap({ buses, stationsNS, stationsSN }: RouteMapProp
                 />
                 <text
                   x={x}
-                  y="264"
+                  y="289"
                   textAnchor="middle"
                   className={`text-[9px] font-extrabold ${
                     isCongested ? 'fill-red-600 dark:fill-red-400' : 'fill-slate-600 dark:fill-slate-400'
@@ -237,7 +268,7 @@ export default function RouteMap({ buses, stationsNS, stationsSN }: RouteMapProp
                 </text>
 
                 <title>
-                  {station.name}&#10;
+                  {station.name.toUpperCase()}&#10;
                   Andenes Disponibles: {station.availablePlatforms} de {station.totalPlatforms}&#10;
                   Fila Preferencial: {station.priorityQueue.length} pasajeros&#10;
                   Fila Regular: {station.regularQueue.length} pasajeros&#10;
@@ -252,7 +283,7 @@ export default function RouteMap({ buses, stationsNS, stationsSN }: RouteMapProp
           {buses.map((bus) => {
             const isNorthToSouth = bus.direction === 'NORTH_TO_SOUTH';
             const x = getXCoordinate(bus.currentPosition, bus.direction);
-            const y = isNorthToSouth ? 80 : 240;
+            const y = isNorthToSouth ? 105 : 265;
 
             // Color del bus según carga
             const fillRatio = bus.passengersOnBoard / bus.capacityMax;

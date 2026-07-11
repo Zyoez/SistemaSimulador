@@ -31,6 +31,7 @@ export class SimEngine {
   private config: SimulationConfig;
   private isRunning: boolean = false;
   private timerId: NodeJS.Timeout | null = null;
+  private currentRunId: number = 0; // ID único de ejecución para ciclos concurrentes
 
   // Tiempo de la Simulación (Comienza a las 06:00:00)
   public simTimeMs: number = 6 * 60 * 60 * 1000; 
@@ -131,6 +132,7 @@ export class SimEngine {
   public start() {
     if (this.isRunning) return;
     this.isRunning = true;
+    this.currentRunId = Date.now(); // Genera nuevo ID de ejecución de hilos
     this.lastRealTime = Date.now();
 
     // Lanzar los hilos independientes de los buses
@@ -171,6 +173,7 @@ export class SimEngine {
    */
   public stop() {
     this.isRunning = false;
+    this.currentRunId = Date.now(); // Invalida los hilos activos
     if (this.timerId) {
       clearTimeout(this.timerId);
       this.timerId = null;
@@ -288,20 +291,24 @@ export class SimEngine {
         this.totalBusesSpawned++;
         const id = `BUS-${this.totalBusesSpawned.toString().padStart(3, '0')}`;
         
-        // Alternar sentido de viaje inicial y distribuirlos uniformemente por la ruta
+        // Alternar sentido de viaje inicial
         const direction: TravelDirection = i % 2 === 0 ? 'NORTH_TO_SOUTH' : 'SOUTH_TO_NORTH';
-        // Posiciones distribuidas de 0 a 14 km
-        const initialPosition = (Math.random() * (TOTAL_ROUTE_DISTANCE - 1));
+        const stationsList = direction === 'NORTH_TO_SOUTH' ? this.stationsNS : this.stationsSN;
+        
+        // Distribuir los buses de forma equitativa por las estaciones
+        const stationIndex = (Math.floor(i / 2) * 2) % 10;
+        const targetStation = stationsList[stationIndex];
+        const initialPosition = targetStation.position;
 
         const newBus: BusState = {
           id,
           currentPosition: initialPosition,
           speed: 40,
           capacityMax: 160,
-          passengersOnBoard: Math.floor(Math.random() * 60) + 10, // Carga inicial aleatoria
+          passengersOnBoard: 0, // Iniciar con 0 pasajeros
           direction,
-          status: 'MOVING',
-          targetStationId: null,
+          status: 'WAITING_PLATFORM', // Iniciar parando en la estación asignada
+          targetStationId: targetStation.id,
           lastUpdated: Date.now(),
         };
         this.buses.push(newBus);
@@ -325,7 +332,9 @@ export class SimEngine {
    * y accediendo a las colas (Mutex).
    */
   private async runBusThread(busId: string) {
-    while (this.isRunning) {
+    const threadRunId = this.currentRunId;
+
+    while (this.isRunning && this.currentRunId === threadRunId) {
       // Buscar si el bus aún existe en la configuración activa
       const busIndex = this.buses.findIndex((b) => b.id === busId);
       if (busIndex === -1) break; // Finalizar hilo si el bus fue removido
@@ -333,16 +342,24 @@ export class SimEngine {
       const bus = this.buses[busIndex];
 
       if (bus.status === 'MOVING') {
-        // Encontrar siguiente estación en su camino
-        const nextSt = this.getNextStationForBus(bus);
-        if (nextSt) {
-          const distanceToSt = Math.abs(nextSt.position - bus.currentPosition);
-          
-          // Umbral de aproximación a la estación (ej. menos de 50 metros = 0.05 km)
-          if (distanceToSt < 0.05) {
-            bus.currentPosition = nextSt.position;
-            bus.status = 'WAITING_PLATFORM';
+        const stationsList = bus.direction === 'NORTH_TO_SOUTH' ? this.stationsNS : this.stationsSN;
+        
+        // Si no tiene targetStationId asignado, se le asigna la siguiente estación en base a su posición
+        if (!bus.targetStationId) {
+          const nextSt = this.getNextStationForBus(bus);
+          if (nextSt) {
             bus.targetStationId = nextSt.id;
+          }
+        }
+
+        if (bus.targetStationId) {
+          const targetSt = stationsList.find((s) => s.id === bus.targetStationId);
+          if (targetSt) {
+            // El bus llega al paradero si su posición alcanza o supera la de la estación objetivo (con margen de 20 metros)
+            if (bus.currentPosition >= targetSt.position - 0.02) {
+              bus.currentPosition = targetSt.position;
+              bus.status = 'WAITING_PLATFORM';
+            }
           }
         }
       }
@@ -359,9 +376,10 @@ export class SimEngine {
           // Esto bloqueará esta promesa hasta que un andén esté libre y se haga .signal()
           await sem.acquire();
 
-          // Verificar que el bus no haya sido destruido mientras esperaba
-          if (!this.buses.some((b) => b.id === busId)) {
+          // Verificar que el bus no haya sido destruido o la simulación detenida mientras esperaba
+          if (!this.isRunning || this.currentRunId !== threadRunId || !this.buses.some((b) => b.id === busId)) {
             sem.release();
+            this.updateStationPlatformState(stationId);
             break;
           }
 
@@ -375,16 +393,32 @@ export class SimEngine {
           const boardingDelay = 2000; // 2 segundos reales
           await new Promise((resolve) => setTimeout(resolve, boardingDelay / this.config.simulationSpeed));
 
+          // Verificar nuevamente tras el delay técnico
+          if (!this.isRunning || this.currentRunId !== threadRunId || !this.buses.some((b) => b.id === busId)) {
+            sem.release();
+            this.updateStationPlatformState(stationId);
+            break;
+          }
+
           // Desembarcar pasajeros que llegaron a terminal
           const stationsList = bus.direction === 'NORTH_TO_SOUTH' ? this.stationsNS : this.stationsSN;
           const currentStation = stationsList.find((s) => s.id === stationId);
           const isTerminal = currentStation?.id === stationsList[9].id;
+          
           if (isTerminal) {
             this.totalPassengersTransported += bus.passengersOnBoard;
             bus.passengersOnBoard = 0;
             
             // Simular giro de retorno en terminal
             await new Promise((resolve) => setTimeout(resolve, 3000 / this.config.simulationSpeed));
+
+            // Verificar tras el delay de giro de retorno
+            if (!this.isRunning || this.currentRunId !== threadRunId || !this.buses.some((b) => b.id === busId)) {
+              sem.release();
+              this.updateStationPlatformState(stationId);
+              break;
+            }
+
             bus.direction = bus.direction === 'NORTH_TO_SOUTH' ? 'SOUTH_TO_NORTH' : 'NORTH_TO_SOUTH';
             bus.currentPosition = 0; // Se reinicia al inicio del nuevo sentido
             
@@ -393,8 +427,10 @@ export class SimEngine {
             bus.status = 'WAITING_PLATFORM';
             bus.targetStationId = newStationsList[0].id;
           } else {
+            const currentIdx = stationsList.findIndex((s) => s.id === stationId);
+            const nextIdx = currentIdx !== -1 ? currentIdx + 1 : 1;
             bus.status = 'MOVING';
-            bus.targetStationId = null;
+            bus.targetStationId = stationsList[nextIdx].id;
           }
 
           // [SO] SEMÁFORO: Liberar el andén (.signal() / V) al salir
@@ -452,7 +488,8 @@ export class SimEngine {
         } else if (!isStartTerminal && bus.passengersOnBoard > 0) {
           // En estaciones intermedias baja un porcentaje aleatorio (15% a 35%)
           const deboardPercent = Math.random() * 0.20 + 0.15;
-          const deboarded = Math.min(bus.passengersOnBoard, Math.floor(bus.passengersOnBoard * deboardPercent));
+          // Asegurar que baje al menos 1 pasajero si hay pasajeros a bordo
+          const deboarded = Math.min(bus.passengersOnBoard, Math.max(1, Math.floor(bus.passengersOnBoard * deboardPercent)));
           bus.passengersOnBoard -= deboarded;
           this.totalPassengersTransported += deboarded;
         }

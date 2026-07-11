@@ -1,12 +1,14 @@
 // Componente del Panel de Control - Expreso 1 (Proyecto UCSUR)
 import React from 'react';
-import { Play, Pause, RotateCcw, Save, CloudRain, Sun, Cloud, AlertCircle } from 'lucide-react';
+import { Play, Pause, RotateCcw, Save, CloudRain, Sun, Cloud, Wifi, WifiOff, CheckCircle2, XCircle, Database } from 'lucide-react';
 import { SimulationConfig } from '../lib/concurrency/Types';
+import { isSupabaseConfigured } from '../lib/supabase';
 
 interface ControlPanelProps {
   config: SimulationConfig;
   isRunning: boolean;
   isSavingMetrics: boolean;
+  broadcastCount?: number;         // Número de mensajes broadcast enviados
   onConfigChange: (newConfig: Partial<SimulationConfig>) => void;
   onStart: () => void;
   onPause: () => void;
@@ -18,6 +20,7 @@ export default function ControlPanel({
   config,
   isRunning,
   isSavingMetrics,
+  broadcastCount = 0,
   onConfigChange,
   onStart,
   onPause,
@@ -37,6 +40,9 @@ export default function ControlPanel({
     : config.weatherTrafficModifier >= 0.7
     ? 'LLUVIA'
     : 'NEBLINA';
+
+  const syncIsActive = config.isRealtimeSyncEnabled && isSupabaseConfigured;
+  const syncIsEnabled = config.isRealtimeSyncEnabled;
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 p-6 rounded-2xl shadow-sm space-y-6">
@@ -198,18 +204,95 @@ export default function ControlPanel({
           </div>
         </div>
 
-        {/* Realtime Sincronización */}
-        <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-4 text-sm font-semibold">
-          <span className="text-slate-700 dark:text-slate-300">Supabase Realtime Sync</span>
-          <label className="relative inline-flex items-center cursor-pointer">
-            <input
-              type="checkbox"
-              checked={config.isRealtimeSyncEnabled}
-              onChange={(e) => onConfigChange({ isRealtimeSyncEnabled: e.target.checked })}
-              className="sr-only peer"
-            />
-            <div className="w-11 h-6 bg-slate-200 dark:bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-          </label>
+        {/* ===== PANEL SUPABASE REALTIME ===== */}
+        <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
+          <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+            <Database className="w-4 h-4 text-blue-500" />
+            Supabase Realtime Sync
+          </span>
+
+          {/* Estado de Conexión Visual */}
+          <div className={`rounded-xl p-3.5 border text-xs space-y-2 transition-all duration-300 ${
+            syncIsActive
+              ? 'bg-emerald-500/5 border-emerald-500/20'
+              : syncIsEnabled && !isSupabaseConfigured
+              ? 'bg-amber-500/5 border-amber-500/20'
+              : 'bg-slate-50 dark:bg-slate-800/30 border-slate-100 dark:border-slate-800/50'
+          }`}>
+            {/* Indicador de Estado */}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                {syncIsActive ? (
+                  <>
+                    <Wifi className="w-4 h-4 text-emerald-500" />
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400">CONECTADO</span>
+                    <span className={`w-2 h-2 rounded-full bg-emerald-500 animate-pulse`} />
+                  </>
+                ) : syncIsEnabled && !isSupabaseConfigured ? (
+                  <>
+                    <WifiOff className="w-4 h-4 text-amber-500" />
+                    <span className="font-bold text-amber-600 dark:text-amber-400">SIN CREDENCIALES</span>
+                  </>
+                ) : (
+                  <>
+                    <WifiOff className="w-4 h-4 text-slate-400" />
+                    <span className="font-bold text-slate-500">DESACTIVADO</span>
+                  </>
+                )}
+              </div>
+              {/* Toggle */}
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={syncIsEnabled}
+                  onChange={(e) => onConfigChange({ isRealtimeSyncEnabled: e.target.checked })}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+              </label>
+            </div>
+
+            {/* Detalles según estado */}
+            {syncIsActive && (
+              <div className="space-y-1 text-emerald-700 dark:text-emerald-400">
+                <div className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Broadcast activo en canal <code className="bg-emerald-500/10 px-1 rounded text-[10px]">expreso-1-telemetry</code></span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Telemetría enviada: <strong>{broadcastCount.toLocaleString()} frames</strong></span>
+                </div>
+              </div>
+            )}
+
+            {syncIsEnabled && !isSupabaseConfigured && (
+              <div className="space-y-1 text-amber-700 dark:text-amber-400">
+                <div className="flex items-center gap-1.5">
+                  <XCircle className="w-3.5 h-3.5" />
+                  <span>Variables de entorno no configuradas</span>
+                </div>
+                <p className="text-[10px] text-amber-600/80 dark:text-amber-500/80 leading-relaxed">
+                  Agrega <code className="bg-amber-500/10 px-1 rounded">NEXT_PUBLIC_SUPABASE_URL</code> y{' '}
+                  <code className="bg-amber-500/10 px-1 rounded">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> en tu archivo <code className="bg-amber-500/10 px-1 rounded">.env.local</code> para activar la telemetría en la nube.
+                </p>
+              </div>
+            )}
+
+            {!syncIsEnabled && (
+              <p className="text-slate-400 dark:text-slate-500">
+                Activa el switch para transmitir telemetría en tiempo real a Supabase.
+              </p>
+            )}
+          </div>
+
+          {/* Indicador de velocidad de broadcast */}
+          {syncIsActive && isRunning && (
+            <div className="flex items-center gap-2 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping inline-block" />
+              Transmitiendo 10 fps al canal Realtime...
+            </div>
+          )}
         </div>
       </div>
     </div>

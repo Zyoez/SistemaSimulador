@@ -41,6 +41,7 @@ export default function Home() {
   // Instancia del Motor de Simulación (Concurrencia)
   const simRef = useRef<SimEngine | null>(null);
   const [, setTick] = useState(0);
+  const [broadcastCount, setBroadcastCount] = useState(0);
 
   // Inicializar motor y canal de Supabase Realtime
   useEffect(() => {
@@ -82,6 +83,10 @@ export default function Home() {
           setAverageWaitTimeMin(simRef.current.getAverageWaitTimeMin());
           setMaxQueueLength(simRef.current.maxQueueLength);
           setIsPeakHour(simRef.current.isPeakHour());
+          // Incrementar contador de broadcast si el sync está activo
+          if (simRef.current && isSupabaseConfigured) {
+            setBroadcastCount((c) => c + 1);
+          }
         }
         setTick((t) => t + 1);
       },
@@ -221,6 +226,7 @@ export default function Home() {
       setAverageWaitTimeMin(0);
       setMaxQueueLength(0);
       setIsPeakHour(false);
+      setBroadcastCount(0);
     }
   };
 
@@ -228,23 +234,46 @@ export default function Home() {
     <div className={isDarkMode ? 'dark bg-slate-950 text-slate-100 min-h-screen' : 'bg-slate-50 text-slate-800 min-h-screen'}>
       {/* HEADER DE ALTA FIDELIDAD */}
       <header className="border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md sticky top-0 z-40 transition-colors">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-blue-600 rounded-xl text-white shadow-lg shadow-blue-500/20">
-              <Activity className="w-6 h-6 animate-pulse" />
-            </div>
+        <div className="max-w-7xl mx-auto px-6 py-4 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          
+          {/* Logo y Título Principal */}
+          <div className="flex items-center gap-4">
+            <img 
+              src="/logo_cientifica.png" 
+              alt="Logo Universidad Científica del Sur" 
+              className="h-14 w-auto object-contain bg-white p-1 rounded-xl border border-slate-200 shadow-sm"
+            />
+            <div className="h-10 w-[1px] bg-slate-200 dark:bg-slate-800 hidden sm:block" />
             <div>
-              <h1 className="text-lg font-black tracking-tight leading-tight">
+              <h1 className="text-md sm:text-lg font-black tracking-tight leading-tight text-slate-800 dark:text-slate-100">
                 Sistema Inteligente de Gestión de Filas
               </h1>
-              <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">
+              <p className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
                 Expreso 1 • Proyecto UCSUR 2026
               </p>
             </div>
           </div>
 
+          {/* Información Académica (Ficha del Proyecto) */}
+          <div className="hidden md:flex items-center gap-4 text-[11px] bg-slate-100/50 dark:bg-slate-800/40 px-4 py-2 rounded-xl border border-slate-200/40 dark:border-slate-800/40">
+            <div className="border-r border-slate-200 dark:border-slate-800 pr-4 space-y-0.5">
+              <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Curso & Docente</p>
+              <p className="font-bold text-slate-700 dark:text-slate-200">Sistemas Operativos</p>
+              <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Docente: AGUILAR PAREDES, RICHARD EDGARD</p>
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Integrantes del Grupo</p>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 font-semibold text-slate-600 dark:text-slate-300">
+                <span>• Espinal Chicoma, Lucia</span>
+                <span>• Ortiz Anampa, Arleht Angeli</span>
+                <span>• Enriquez Nuñez, Matias N.</span>
+                <span>• Zavala De La Cruz, Yhon Noe</span>
+              </div>
+            </div>
+          </div>
+
           {/* Reloj Virtual e Info */}
-          <div className="flex items-center gap-6">
+          <div className="flex items-center justify-between sm:justify-end gap-6">
             <div className="bg-slate-100 dark:bg-slate-800/80 px-4 py-2 rounded-xl border border-slate-200/50 dark:border-slate-700/50 text-center flex flex-col items-center">
               <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 tracking-widest uppercase">Hora Virtual</span>
               <span className="text-xl font-mono font-black text-blue-600 dark:text-blue-400 tracking-wider">
@@ -290,6 +319,7 @@ export default function Home() {
               config={config}
               isRunning={isRunning}
               isSavingMetrics={isSavingMetrics}
+              broadcastCount={broadcastCount}
               onConfigChange={handleConfigChange}
               onStart={handleStart}
               onPause={handlePause}
@@ -309,27 +339,69 @@ export default function Home() {
         </div>
 
         {/* INFORMACIÓN ACADÉMICA / CONCEPTOS DE SO */}
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 p-6 rounded-2xl shadow-sm space-y-4">
-          <h2 className="text-md font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-            <Award className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-            Principios Concurrentes y de Sistemas Operativos Aplicados
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 text-xs text-slate-500 dark:text-slate-400">
-            <div className="space-y-1.5 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800/50">
-              <span className="font-bold text-slate-800 dark:text-slate-200 block">🧵 Hilos de Buses (Threads)</span>
-              Cada bus corre como un hilo independiente (bucle de promesa asíncrona) controlando de forma autónoma su posición, velocidad y pasajeros, simulando planificación por rodajas de tiempo.
+        <section className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+          {/* Ficha Académica del Grupo */}
+          <div className="xl:col-span-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 p-6 rounded-2xl shadow-sm space-y-4">
+            <h2 className="text-md font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+              <Award className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+              Ficha del Proyecto Académico
+            </h2>
+            <div className="space-y-3.5 text-xs">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800/50 space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Curso</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">Sistemas Operativos</span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800/50 space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Docente</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200">AGUILAR PAREDES, RICHARD EDGARD</span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800/50 space-y-2">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Integrantes de Grupo</span>
+                <ul className="space-y-1 font-semibold text-slate-700 dark:text-slate-350">
+                  <li className="flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                    Espinal Chicoma, Lucia
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                    Enriquez Nuñez, Matias Nicolas
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                    Ortiz Anampa, Arleht Angeli
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                    Zavala De La Cruz, Yhon Noe
+                  </li>
+                </ul>
+              </div>
             </div>
-            <div className="space-y-1.5 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800/50">
-              <span className="font-bold text-slate-800 dark:text-slate-200 block">🚥 Semáforos de Andén</span>
-              Las 10 estaciones implementan un semáforo contador (N=2). Si los andenes están llenos, el bus entra en estado de espera (`WAITING_PLATFORM`), liberándose mediante una señal (`release`) cuando el bus precedente sale.
-            </div>
-            <div className="space-y-1.5 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800/50">
-              <span className="font-bold text-slate-800 dark:text-slate-200 block">🔒 Exclusión Mutua (Mutex)</span>
-              Para evitar condiciones de carrera (Race Conditions) al retirar/añadir pasajeros de las colas críticas de las estaciones, los hilos de los buses y del generador deben adquirir un bloqueo Mutex exclusivo.
-            </div>
-            <div className="space-y-1.5 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800/50">
-              <span className="font-bold text-slate-800 dark:text-slate-200 block">🌀 Generador y Colas de Prioridad</span>
-              El generador de pasajeros es un hilo productor con distribución variable según hora de simulación, depositando pasajeros en Colas Preferenciales (Prioridad) y Regulares (FIFO).
+          </div>
+
+          {/* Principios de Sistemas Operativos */}
+          <div className="xl:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 p-6 rounded-2xl shadow-sm space-y-4">
+            <h2 className="text-md font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+              <Activity className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+              Principios Concurrentes y de Sistemas Operativos Aplicados
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-500 dark:text-slate-400">
+              <div className="space-y-1.5 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800/50">
+                <span className="font-bold text-slate-800 dark:text-slate-200 block">🧵 Hilos de Buses (Threads)</span>
+                Cada bus corre como un hilo independiente (bucle de promesa asíncrona) controlando de forma autónoma su posición, velocidad y pasajeros, simulando planificación por rodajas de tiempo.
+              </div>
+              <div className="space-y-1.5 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800/50">
+                <span className="font-bold text-slate-800 dark:text-slate-200 block">🚥 Semáforos de Andén</span>
+                Las 10 estaciones implementan un semáforo contador (N=2). Si los andenes están llenos, el bus entra en estado de espera (`WAITING_PLATFORM`), liberándose mediante una señal (`release`) cuando el bus precedente sale.
+              </div>
+              <div className="space-y-1.5 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800/50">
+                <span className="font-bold text-slate-800 dark:text-slate-200 block">🔒 Exclusión Mutua (Mutex)</span>
+                Para evitar condiciones de carrera (Race Conditions) al retirar/añadir pasajeros de las colas críticas de las estaciones, los hilos de los buses y del generador deben adquirir un bloqueo Mutex exclusivo.
+              </div>
+              <div className="space-y-1.5 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800/50">
+                <span className="font-bold text-slate-800 dark:text-slate-200 block">🌀 Generador y Colas de Prioridad</span>
+                El generador de pasajeros es un hilo productor con distribución variable según hora de simulación, depositando pasajeros en Colas Preferenciales (Prioridad) y Regulares (FIFO).
+              </div>
             </div>
           </div>
         </section>
